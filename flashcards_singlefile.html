@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flashcards</title>
+  <meta name="description" content="Responsive flashcards app with CSV import" />
+  <style>
+    :root{color-scheme:dark;--bg:#0f172a;--panel:#0b1220;--muted:#94a3b8;--card:#0b1220;--border:#1e293b;--accent:#34d399;--accentText:#052e16;--text:#e2e8f0;--sky:#38bdf8}
+    *{box-sizing:border-box} html,body{height:100%} body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif}
+    .container{max-width:1100px;margin:0 auto;padding:0 16px}
+    header{position:sticky;top:0;backdrop-filter:saturate(180%) blur(8px);background:rgba(15,23,42,.7);border-bottom:1px solid var(--border)}
+    header .bar{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0}
+    h1{margin:0;font-size:clamp(18px,2.4vw,22px)}
+    .btn{border:0;border-radius:12px;padding:10px 14px;font-weight:700;cursor:pointer}
+    .btn-accent{background:var(--accent);color:var(--accentText)} .btn-ghost{background:#111827;color:var(--text)}
+    .grid{display:grid;gap:24px;grid-template-columns:1fr} @media(min-width:992px){.grid{grid-template-columns:1fr 1fr}}
+    .counter{color:#a7f3d0;text-align:center;margin-top:10px;font-weight:700}
+    .panel{border:1px solid var(--border);background:rgba(11,18,32,.4);border-radius:18px;padding:16px}
+    .actions{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .btn-wide{width:100%}
+    .cardWrap{width:100%;max-width:420px;aspect-ratio:3/4;margin:auto;perspective:1000px}
+    .card3d{position:relative;width:100%;height:100%;border-radius:24px;border:1px solid var(--border);background:var(--card);box-shadow:0 10px 30px rgba(0,0,0,.35);transform-style:preserve-3d;transition:transform .3s ease}
+    .card3d.flipped{transform:rotateY(180deg)}
+    .face{position:absolute;inset:0;border-radius:24px;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;padding:20px}
+    .label{color:#60a5fa;font-size:12px;font-weight:800;margin-bottom:8px}
+    .text{font-size:clamp(22px,3.2vw,28px);font-weight:650;word-break:break-word;white-space:pre-wrap}
+    .hint{margin-top:auto;color:#94a3b8;font-size:12px;text-align:center}
+    .back{transform:rotateY(180deg)}
+    .modalBg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+    .modal{background:var(--panel);border:1px solid var(--border);border-radius:18px;max-width:640px;width:100%;padding:16px}
+    .field{display:block;width:100%;border-radius:12px;background:#0b1220;border:1px solid #334155;color:var(--text);padding:10px}
+    .row{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}
+    pre{background:#0b1220;border:1px solid var(--border);padding:12px;border-radius:12px;overflow:auto}
+    footer{color:#94a3b8;font-size:12px;text-align:center;padding:24px 0}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container bar">
+      <h1>Flashcards</h1>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="addBtn" class="btn btn-accent">+ Card</button>
+        <label class="btn btn-ghost" style="display:inline-block;cursor:pointer">
+          Upload CSV
+          <input id="csvInput" type="file" accept=".csv,text/csv" style="display:none">
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="counter" class="counter"></div>
+
+    <main class="grid" style="padding:24px 0">
+      <section style="display:flex;align-items:center;justify-content:center">
+        <div class="cardWrap" id="cardWrap">
+          <div id="card3d" class="card3d">
+            <div class="face front">
+              <div class="label">Front</div>
+              <div id="frontText" class="text"></div>
+              <div class="hint">Click/Tap to flip · Swipe for next/prev</div>
+            </div>
+            <div class="face back">
+              <div class="label">Back</div>
+              <div id="backText" class="text"></div>
+              <div class="hint">Click/Tap to flip · Swipe for next/prev</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="space-y">
+        <div class="actions">
+          <button id="prevBtn" class="btn btn-ghost btn-wide">◀ Prev</button>
+          <button id="flipBtn" class="btn btn-ghost btn-wide">Flip</button>
+          <button id="nextBtn" class="btn btn-ghost btn-wide">Next ▶</button>
+        </div>
+
+        <div class="panel">
+          <h3 style="margin:0 0 8px 0">CSV Format</h3>
+          <pre><code>front,back
+こんにちは,Hello (Japanese)
+E=mc²,Mass–energy equivalence</code></pre>
+          <div class="muted" style="color:var(--muted);font-size:12px">Headers optional. Without headers, the first two columns are used.</div>
+        </div>
+
+        <div class="panel" style="font-size:14px;line-height:1.6;color:var(--muted)">
+          <b style="color:#cbd5e1">Shortcuts:</b> ←/→ navigate, Space/Enter flip. Swipe left/right on mobile.
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="modalBg" class="modalBg" style="display:none">
+    <div class="modal" onclick="event.stopPropagation()">
+      <h3 style="margin:0 0 10px 0">Add Flashcard</h3>
+      <label style="display:block;color:#cbd5e1;margin:6px 0 4px">Front</label>
+      <textarea id="frontField" rows="3" class="field" placeholder="e.g., Photosynthesis"></textarea>
+      <label style="display:block;color:#cbd5e1;margin:10px 0 4px">Back</label>
+      <textarea id="backField" rows="4" class="field" placeholder="e.g., Process by which plants convert light into chemical energy"></textarea>
+      <div class="row">
+        <button id="cancelAdd" class="btn btn-ghost">Cancel</button>
+        <button id="confirmAdd" class="btn btn-accent">Add</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>Flashcards · Single-file · LocalStorage · CSV Import</footer>
+
+  <script>
+    const STORAGE_KEY = 'flashcards_single_v1';
+    const DEFAULT = [
+      { id: uid(), front: 'こんにちは', back: 'Hello (Japanese)' },
+      { id: uid(), front: 'E=mc²', back: 'Mass–energy equivalence' },
+      { id: uid(), front: 'H₂O', back: 'Water' },
+    ];
+
+    function uid(){ return crypto.getRandomValues(new Uint32Array(4)).join('-'); }
+    function load(){ try{ const raw = localStorage.getItem(STORAGE_KEY); const deck = raw? JSON.parse(raw): DEFAULT; return Array.isArray(deck)&&deck.length? deck: DEFAULT }catch{ return DEFAULT } }
+    function save(deck){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(deck)); }catch{} }
+
+    function parseCSV(text){
+      const rows=[]; let i=0, cur='', row=[], inQ=false;
+      while(i<text.length){ const ch=text[i];
+        if(inQ){ if(ch==='\"'){ if(text[i+1]==='\"'){ cur+='\"'; i++; } else { inQ=false; } } else cur+=ch; }
+        else { if(ch==='\"') inQ=true; else if(ch===','){ row.push(cur); cur=''; }
+          else if(ch==='\\n'||ch==='\\r'){ if(cur.length||row.length){ row.push(cur); rows.push(row); row=[]; cur=''; } if(ch==='\\r'&&text[i+1]==='\\n') i++; }
+          else cur+=ch; }
+        i++; }
+      if(cur.length||row.length){ row.push(cur); rows.push(row); }
+      return rows.filter(r=>r.length);
+    }
+
+    let cards = load();
+    let index = 0;
+    let flipped = false;
+
+    const card3d = document.getElementById('card3d');
+    const frontText = document.getElementById('frontText');
+    const backText = document.getElementById('backText');
+    const counter = document.getElementById('counter');
+
+    function render(){
+      const c = cards[index];
+      if(!c){ frontText.textContent=''; backText.textContent=''; counter.textContent='0 / 0'; return; }
+      frontText.textContent = c.front;
+      backText.textContent = c.back;
+      counter.textContent = (index+1)+' / '+cards.length;
+      card3d.classList.toggle('flipped', flipped);
+    }
+    render();
+
+    function next(){ if(!cards.length) return; index=(index+1)%cards.length; flipped=false; render(); }
+    function prev(){ if(!cards.length) return; index=(index-1+cards.length)%cards.length; flipped=false; render(); }
+
+    document.getElementById('flipBtn').onclick = ()=>{ flipped=!flipped; render(); };
+    document.getElementById('nextBtn').onclick = next;
+    document.getElementById('prevBtn').onclick = prev;
+
+    // Click/tap to flip
+    card3d.addEventListener('click', ()=>{ flipped=!flipped; render(); });
+
+    // Swipe
+    const wrap = document.getElementById('cardWrap');
+    let startX=0, active=false;
+    function start(e){ const t=e.touches?e.touches[0]:e; startX=t.clientX||0; active=true; }
+    function end(e){ if(!active) return; const t=e.changedTouches?e.changedTouches[0]:e; const dx=(t.clientX||0)-startX; active=false; if(Math.abs(dx)>45){ dx<0?next():prev(); } }
+    wrap.addEventListener('mousedown', start); wrap.addEventListener('mouseup', end);
+    wrap.addEventListener('touchstart', start, {passive:true}); wrap.addEventListener('touchend', end);
+
+    // Keyboard
+    window.addEventListener('keydown', (e)=>{
+      if(e.key==='ArrowRight') next();
+      else if(e.key==='ArrowLeft') prev();
+      else if(e.key===' '||e.key==='Enter'){ e.preventDefault(); flipped=!flipped; render(); }
+    });
+
+    // CSV
+    const csvInput = document.getElementById('csvInput');
+    csvInput.addEventListener('change', (e)=>{
+      const file = e.target.files && e.target.files[0]; if(!file) return;
+      const reader = new FileReader();
+      reader.onload = ()=>{
+        const rows = parseCSV(String(reader.result||'')); if(!rows.length) return;
+        let start=0; const h=rows[0]||[];
+        if(h.length>=2 && ((h[0]||'').toLowerCase()==='front' || (h[1]||'').toLowerCase()==='back')) start=1;
+        const imported = rows.slice(start).map(r=>({ id:uid(), front:String(r[0]||'').trim(), back:String(r[1]||'').trim() })).filter(r=>r.front&&r.back);
+        if(imported.length){ cards = cards.concat(imported); save(cards); render(); }
+      };
+      reader.readAsText(file);
+      e.target.value='';
+    });
+
+    // Add modal
+    const modalBg = document.getElementById('modalBg');
+    const addBtn = document.getElementById('addBtn');
+    const cancelAdd = document.getElementById('cancelAdd');
+    const confirmAdd = document.getElementById('confirmAdd');
+    const frontField = document.getElementById('frontField');
+    const backField = document.getElementById('backField');
+
+    addBtn.onclick = ()=>{ modalBg.style.display='flex'; frontField.value=''; backField.value=''; frontField.focus(); };
+    modalBg.onclick = ()=>{ modalBg.style.display='none'; };
+    cancelAdd.onclick = ()=>{ modalBg.style.display='none'; };
+    confirmAdd.onclick = ()=>{
+      const f = frontField.value.trim(); const b = backField.value.trim();
+      if(!f||!b) return;
+      cards.push({ id:uid(), front:f, back:b }); save(cards);
+      index = cards.length-1; flipped=false; render(); modalBg.style.display='none';
+    };
+  </script>
+</body>
+</html>
